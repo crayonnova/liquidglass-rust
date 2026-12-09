@@ -46,6 +46,12 @@ pub struct Theme {
     pub placeholder: Color32,
     /// Rim light strength on generic glass (`--lg-rim-shine`).
     pub rim_shine: f32,
+    /// Hairline edge of a field (`--lg-field-outline`).
+    pub field_outline: Color32,
+    /// Clear button disc (`--lg-input-clear`).
+    pub input_clear: Color32,
+    /// Keycap fill (`--lg-within`).
+    pub within: Color32,
 }
 
 impl Theme {
@@ -78,6 +84,9 @@ impl Theme {
         field_shine: 0.5,
         placeholder: rgba(0, 0, 0, 0.5),
         rim_shine: 0.3,
+        field_outline: rgba(0, 0, 0, 0.06),
+        input_clear: rgba(0, 0, 0, 0.5),
+        within: rgba(0, 0, 0, 0.06),
     };
 
     pub const DARK: Self = Self {
@@ -109,6 +118,9 @@ impl Theme {
         field_shine: 0.27,
         placeholder: rgba(255, 255, 255, 0.66),
         rim_shine: 0.13,
+        field_outline: rgba(0, 0, 0, 0.2),
+        input_clear: rgba(255, 255, 255, 0.55),
+        within: rgba(255, 255, 255, 0.09),
     };
 
     /// Light or dark, following egui's visuals.
