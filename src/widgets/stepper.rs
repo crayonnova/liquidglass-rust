@@ -1,2 +1,188 @@
-//! Stepper (`.lg-stepper`). Port of liquidglass-web `src/components/stepper.ts`.
-//! TODO: task 2C in PLAN.md.
+//! Stepper (`.lg-stepper`). Port of liquidglass-web `src/components/stepper.ts` and its
+//! `.lg-stepper` CSS: a minus and a plus on one piece of glass. It shows no number
+//! itself; put the value beside it. Held, a button keeps stepping after 450ms, then
+//! every 100ms. At its range's end a button is only marked off.
+//!
+//! ponytail: the whole glass doesn't press-grow as upstream's `press(el)` does; only each button's highlight.
+
+use std::ops::RangeInclusive;
+use std::time::Duration;
+
+use eframe::egui::{self, CornerRadius, Key, Rect, Role, Sense, Stroke, StrokeKind, WidgetInfo, pos2, vec2};
+
+use crate::glass::{self, Tune};
+use crate::theme::Theme;
+
+/// `data-size`: the control's height (`--lg-control-size`). Buttons are 12px wider than it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Size {
+    Sm,
+    #[default]
+    Md,
+    Lg,
+}
+
+impl Size {
+    fn height(self) -> f32 {
+        match self {
+            Self::Sm => 28.0,
+            Self::Md => 32.0,
+            Self::Lg => 40.0,
+        }
+    }
+}
+
+const HOLD_DELAY: f64 = 0.45;
+const REPEAT: f64 = 0.1;
+const ICON: f32 = 16.0;
+
+pub struct Stepper<'a> {
+    value: &'a mut f64,
+    range: RangeInclusive<f64>,
+    step: f64,
+    size: Size,
+}
+
+impl<'a> Stepper<'a> {
+    pub fn new(value: &'a mut f64) -> Self {
+        Self {
+            value,
+            range: f64::NEG_INFINITY..=f64::INFINITY,
+            step: 1.0,
+            size: Size::default(),
+        }
+    }
+
+    pub fn range(mut self, range: RangeInclusive<f64>) -> Self {
+        self.range = range;
+        self
+    }
+
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = step;
+        self
+    }
+
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+}
+
+/// `value` one `step` in `dir`, clamped to `range`, rounded to the step's decimals
+/// (0.1 three times is 0.3, not 0.30000000000000004).
+fn stepped(value: f64, dir: f64, step: f64, range: &RangeInclusive<f64>) -> f64 {
+    let places = format!("{step}").split('.').nth(1).map_or(0, str::len) as i32;
+    let scale = 10f64.powi(places);
+    let next = ((value + dir * step) * scale).round() / scale;
+    next.clamp(*range.start(), *range.end())
+}
+
+/// Whether a held button steps now. True on the press itself, then every [`REPEAT`]
+/// once [`HOLD_DELAY`] has passed. Its start and last step are kept in egui's temp memory under `id`.
+fn hold_step(ui: &egui::Ui, id: egui::Id, down: bool, pressed: bool) -> bool {
+    let now = ui.input(|i| i.time);
+    if !down {
+        ui.data_mut(|d| d.remove_temp::<(f64, f64)>(id));
+        return false;
+    }
+    ui.ctx().request_repaint_after(Duration::from_secs_f64(REPEAT));
+    if pressed {
+        ui.data_mut(|d| d.insert_temp(id, (now, now)));
+        return true;
+    }
+    let (start, last) = ui.data(|d| d.get_temp::<(f64, f64)>(id)).unwrap_or((now, now));
+    if now - start >= HOLD_DELAY && now - last >= REPEAT {
+        ui.data_mut(|d| d.insert_temp(id, (start, now)));
+        return true;
+    }
+    false
+}
+
+impl egui::Widget for Stepper<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let Self { value, range, step, size } = self;
+        let theme = Theme::of(ui);
+        let enabled = ui.is_enabled();
+        let h = size.height();
+        let button = vec2(h + 12.0, h);
+        let (rect, mut response) = ui.allocate_exact_size(vec2(2.0 * button.x, h), Sense::hover());
+        let buttons = [
+            Rect::from_min_size(rect.left_top(), button),
+            Rect::from_min_size(pos2(rect.left() + button.x, rect.top()), button),
+        ];
+        let (lo, hi) = (*range.start(), *range.end());
+
+        // Minus, then plus. Each is inert at its end of the range and while disabled.
+        let mut next = *value;
+        let mut live = [false; 2];
+        let mut down = [false; 2];
+        let mut focused = [false; 2];
+        for (i, dir) in [-1.0, 1.0].into_iter().enumerate() {
+            let at_end = if dir < 0.0 { *value <= lo } else { *value >= hi };
+            let button_response = ui.interact(buttons[i], response.id.with(i), Sense::click());
+            live[i] = enabled && !at_end;
+            down[i] = live[i] && button_response.is_pointer_button_down_on();
+            focused[i] = button_response.has_focus();
+            let pressed = down[i] && ui.input(|inp| inp.pointer.primary_pressed());
+            let key = live[i] && focused[i] && ui.input(|inp| inp.key_pressed(Key::Enter) || inp.key_pressed(Key::Space));
+            let repeat = live[i] && hold_step(ui, response.id.with(("hold", i)), down[i], pressed);
+            if pressed || key || repeat {
+                next = stepped(next, dir, step, &range);
+            }
+            let label = if dir < 0.0 { "Decrease" } else { "Increase" };
+            button_response.widget_info(|| WidgetInfo::labeled(Role::Button, live[i], label));
+        }
+        if next != *value {
+            *value = next;
+            response.mark_changed();
+        }
+
+        let painter = ui.painter().clone();
+        glass::paint(&painter, rect, f32::INFINITY, Tune::GLASS, theme.glass);
+
+        let r = (h / 2.0) as u8;
+        for i in 0..2 {
+            if down[i] {
+                let corners = if i == 0 {
+                    CornerRadius { nw: r, sw: r, ne: 0, se: 0 }
+                } else {
+                    CornerRadius { ne: r, se: r, nw: 0, sw: 0 }
+                };
+                painter.rect_filled(buttons[i], corners, theme.highlight);
+            }
+        }
+        painter.rect_filled(
+            Rect::from_min_size(pos2(rect.left() + button.x, rect.center().y - 8.0), vec2(1.0, 16.0)),
+            0.0,
+            theme.separator,
+        );
+        for i in 0..2 {
+            if focused[i] {
+                painter.rect_stroke(buttons[i].shrink(2.0), CornerRadius::ZERO, Stroke::new(2.0, theme.ring), StrokeKind::Inside);
+            }
+            let color = if live[i] { theme.foreground } else { theme.muted };
+            let stroke = Stroke::new(1.8, color);
+            let origin = buttons[i].center() - vec2(ICON / 2.0, ICON / 2.0);
+            let at = |x: f32, y: f32| origin + vec2(x, y);
+            painter.line_segment([at(3.5, 8.0), at(12.5, 8.0)], stroke);
+            if i == 1 {
+                painter.line_segment([at(8.0, 3.5), at(8.0, 12.5)], stroke);
+            }
+        }
+        response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn steps_by_decimals_and_clamps_to_range() {
+        let r = 0.0..=1.0;
+        assert_eq!((0..3).fold(0.0, |v, _| stepped(v, 1.0, 0.1, &r)), 0.3);
+        assert_eq!(stepped(0.95, 1.0, 0.1, &r), 1.0);
+        assert_eq!(stepped(0.0, -1.0, 1.0, &r), 0.0);
+    }
+}

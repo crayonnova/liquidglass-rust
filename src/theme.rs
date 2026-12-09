@@ -46,6 +46,8 @@ pub struct Theme {
     pub placeholder: Color32,
     /// Rim light strength on generic glass (`--lg-rim-shine`).
     pub rim_shine: f32,
+    /// Pressed stepper button (`--lg-highlight`).
+    pub highlight: Color32,
 }
 
 impl Theme {
@@ -78,6 +80,7 @@ impl Theme {
         field_shine: 0.5,
         placeholder: rgba(0, 0, 0, 0.5),
         rim_shine: 0.3,
+        highlight: rgba(60, 60, 67, 0.09),
     };
 
     pub const DARK: Self = Self {
@@ -109,6 +112,7 @@ impl Theme {
         field_shine: 0.27,
         placeholder: rgba(255, 255, 255, 0.66),
         rim_shine: 0.13,
+        highlight: rgba(235, 235, 245, 0.13),
     };
 
     /// Light or dark, following egui's visuals.
