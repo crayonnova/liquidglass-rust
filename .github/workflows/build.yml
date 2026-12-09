@@ -1,0 +1,100 @@
+# Builds Linux, Windows and web on every push/PR.
+#   push to main  -> also deploys the web build to GitHub Pages
+#   tag v*        -> also deploys Pages and publishes a GitHub Release with the binaries
+# One-time repo setting: Settings -> Pages -> Source: "GitHub Actions".
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    # Oldest supported runner = oldest glibc (2.35) = runs on the most distros.
+    # Not built through nix: that would bake /nix/store paths into the binary.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked
+      - run: cargo build --release --locked
+      - run: tar -czf liquidglass-linux-x86_64.tar.gz -C target/release liquidglass
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liquidglass-linux-x86_64
+          path: liquidglass-linux-x86_64.tar.gz
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - run: Copy-Item target/release/liquidglass.exe liquidglass-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liquidglass-windows-x86_64
+          path: liquidglass-windows-x86_64.exe
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: trunk
+      # trunk fetches wasm-bindgen matching Cargo.lock and wasm-opt from Trunk.toml.
+      # Relative URLs: Pages serves the site under /<repo>/, not /.
+      - run: trunk build --release --locked --public-url ./
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  pages:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [linux, windows, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: liquidglass-*
+          merge-multiple: true
+          path: out
+      - run: gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
