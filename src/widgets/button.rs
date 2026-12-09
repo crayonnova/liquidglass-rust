@@ -2,12 +2,11 @@
 //! with the sizes, variants and states of `styles.css` `.lg-button`.
 //!
 //! ponytail: no icon slot (`data-icon`), no width morph while loading, no drop shadow
-//! or inner rim light, no focus ring for keyboard only (egui's focus shows after a
-//! click too), and disabled dims the label and solid fills but not the glass.
+//! or inner rim light, and disabled dims the label and solid fills but not the glass.
 
 use eframe::egui::{
     self, Color32, FontId, Response, Role, Sense, Stroke, StrokeKind, TextWrapMode, Ui, WidgetInfo,
-    pos2, vec2,
+    emath::TSTransform, pos2, vec2,
 };
 
 use crate::glass::{self, Tune};
@@ -174,17 +173,26 @@ impl egui::Widget for Button {
             );
         }
 
+        // Label group [spinner GAP text] is centred on the resting rect; it moves and
+        // scales with the pressed glass (`scale` = sqrt of the area ratio).
         let label = label.gamma_multiply(dim);
-        let centre = drawn.center();
-        let mut x = centre.x - (galley.size().x + spin) / 2.0;
+        let rest = response.rect;
+        let scale = (drawn.width() / rest.width() * drawn.height() / rest.height()).sqrt();
+        let text_size = galley.size();
+        let group_left = -(text_size.x + spin) / 2.0;
+        let text_at = drawn.center().to_vec2() + vec2(group_left + spin + text_size.x / 2.0, 0.0) * scale;
+        // Galley laid out centred on the origin, then scaled about the origin and moved.
+        let mut text = egui::Shape::galley(pos2(-text_size.x / 2.0, -text_size.y / 2.0), galley, label);
+        text.transform(TSTransform::new(text_at, scale));
         if self.loading {
             ui.ctx().request_repaint();
             let side = SpinnerSize::Small.points();
-            let rect = egui::Rect::from_min_size(pos2(x, centre.y - side / 2.0), vec2(side, side));
+            let at = drawn.center().to_vec2() + vec2(group_left + side / 2.0, 0.0) * scale;
+            // spinner::paint draws from its rect alone, so scaling the rect scales its shapes.
+            let rect = egui::Rect::from_center_size(at.to_pos2(), vec2(side, side) * scale);
             spinner::paint(painter, rect, label, ui.input(|i| i.time));
-            x += spin;
         }
-        painter.galley(pos2(x, centre.y - galley.size().y / 2.0), galley, label);
+        painter.add(text);
         response
     }
 }
