@@ -1,16 +1,19 @@
 //! Stepper (`.lg-stepper`). Port of liquidglass-web `src/components/stepper.ts` and its
 //! `.lg-stepper` CSS: a minus and a plus on one piece of glass. It shows no number
 //! itself; put the value beside it. Held, a button keeps stepping after 450ms, then
-//! every 100ms. At its range's end a button is only marked off.
+//! every 100ms. At its range's end a button is only marked off. Held, the whole glass
+//! presses like a button (`press(el)` upstream).
 //!
-//! ponytail: the whole glass doesn't press-grow as upstream's `press(el)` does; only each button's highlight.
+//! ponytail: the held button's highlight is drawn in the pressed glass, not on its own spring.
 
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
-use eframe::egui::{self, CornerRadius, Key, Rect, Role, Sense, Stroke, StrokeKind, WidgetInfo, pos2, vec2};
+use eframe::egui::{self, CornerRadius, Key, Pos2, Rect, Response, Role, Sense, Stroke, StrokeKind, WidgetInfo, pos2, vec2};
 
+use crate::focus;
 use crate::glass::{self, Tune};
+use crate::press;
 use crate::theme::Theme;
 
 /// `data-size`: the control's height (`--lg-control-size`). Buttons are 12px wider than it.
@@ -118,12 +121,18 @@ impl egui::Widget for Stepper<'_> {
         let mut live = [false; 2];
         let mut down = [false; 2];
         let mut focused = [false; 2];
+        let mut ring = [false; 2];
+        let mut held: Option<Response> = None;
         for (i, dir) in [-1.0, 1.0].into_iter().enumerate() {
             let at_end = if dir < 0.0 { *value <= lo } else { *value >= hi };
             let button_response = ui.interact(buttons[i], response.id.with(i), Sense::click());
             live[i] = enabled && !at_end;
             down[i] = live[i] && button_response.is_pointer_button_down_on();
             focused[i] = button_response.has_focus();
+            ring[i] = focus::visible(ui, &button_response);
+            if down[i] {
+                held = Some(button_response.clone());
+            }
             let pressed = down[i] && ui.input(|inp| inp.pointer.primary_pressed());
             let key = live[i] && focused[i] && ui.input(|inp| inp.key_pressed(Key::Enter) || inp.key_pressed(Key::Space));
             let repeat = live[i] && hold_step(ui, response.id.with(("hold", i)), down[i], pressed);
@@ -138,10 +147,27 @@ impl egui::Widget for Stepper<'_> {
             response.mark_changed();
         }
 
-        let painter = ui.painter().clone();
-        glass::paint(&painter, rect, f32::INFINITY, Tune::GLASS, theme.glass);
+        // The whole glass presses while either button is held: press::rect on the held
+        // child's response, moved onto the outer rect and id.
+        let mut pressing = held.unwrap_or_else(|| response.clone());
+        pressing.rect = rect;
+        pressing.id = response.id;
+        let drawn = press::rect(ui, &pressing, true);
+        // Resting point -> drawn point, per axis (the glass stretches, not just scales).
+        let map = |p: Pos2| {
+            pos2(
+                drawn.left() + (p.x - rect.left()) / rect.width() * drawn.width(),
+                drawn.top() + (p.y - rect.top()) / rect.height() * drawn.height(),
+            )
+        };
+        let fit = |r: Rect| Rect::from_min_max(map(r.min), map(r.max));
+        // Icons and divider keep their size, scaled as the button label does.
+        let scale = (drawn.width() / rect.width() * drawn.height() / rect.height()).sqrt();
 
-        let r = (h / 2.0) as u8;
+        let painter = ui.painter().clone();
+        glass::paint(&painter, drawn, f32::INFINITY, Tune::GLASS, theme.glass);
+
+        let r = (drawn.height() / 2.0) as u8;
         for i in 0..2 {
             if down[i] {
                 let corners = if i == 0 {
@@ -149,22 +175,24 @@ impl egui::Widget for Stepper<'_> {
                 } else {
                     CornerRadius { ne: r, se: r, nw: 0, sw: 0 }
                 };
-                painter.rect_filled(buttons[i], corners, theme.highlight);
+                painter.rect_filled(fit(buttons[i]), corners, theme.highlight);
             }
         }
+        let divider = map(pos2(rect.left() + button.x, rect.center().y));
         painter.rect_filled(
-            Rect::from_min_size(pos2(rect.left() + button.x, rect.center().y - 8.0), vec2(1.0, 16.0)),
+            Rect::from_center_size(divider, vec2(1.0, 16.0) * scale),
             0.0,
             theme.separator,
         );
         for i in 0..2 {
-            if focused[i] {
-                painter.rect_stroke(buttons[i].shrink(2.0), CornerRadius::ZERO, Stroke::new(2.0, theme.ring), StrokeKind::Inside);
+            if ring[i] {
+                painter.rect_stroke(fit(buttons[i]).shrink(2.0), CornerRadius::ZERO, Stroke::new(2.0, theme.ring), StrokeKind::Inside);
             }
             let color = if live[i] { theme.foreground } else { theme.muted };
-            let stroke = Stroke::new(1.8, color);
-            let origin = buttons[i].center() - vec2(ICON / 2.0, ICON / 2.0);
-            let at = |x: f32, y: f32| origin + vec2(x, y);
+            let stroke = Stroke::new(1.8 * scale, color);
+            let centre = map(buttons[i].center());
+            let origin = centre - vec2(ICON / 2.0, ICON / 2.0) * scale;
+            let at = |x: f32, y: f32| origin + vec2(x, y) * scale;
             painter.line_segment([at(3.5, 8.0), at(12.5, 8.0)], stroke);
             if i == 1 {
                 painter.line_segment([at(8.0, 3.5), at(8.0, 12.5)], stroke);
