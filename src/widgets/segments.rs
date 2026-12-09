@@ -1,22 +1,29 @@
 //! Segmented control and tab bar (`.lg-segmented`, `.lg-tab-bar`). Port of liquidglass-web
 //! `src/components/segments.ts` and its `styles.css` rules.
 //!
-//! ponytail: no drag to slide the selection and no lens bending the labels (upstream's lens
-//! engine). A held selection lifts into a plain glass lens drawn over unbent labels. Icons are
-//! text glyphs (the caller's font must have them), and the selected segment isn't set in weight 500.
+//! ponytail: no lens bending the labels (upstream's lens engine). A held selection lifts into a
+//! plain glass lens drawn over unbent labels. Segments fit their label (upstream: equal slots) so
+//! the selection's width has something to morph between. No 6px drag threshold: the pill follows
+//! the pointer from the press, and release selects the segment under it.
+
+use std::sync::Arc;
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Key, Rect, Response, Role, Sense, Stroke,
+    self, Align2, Color32, CornerRadius, FontId, Galley, Key, Rect, Response, Role, Sense, Stroke,
     StrokeKind, Vec2, WidgetInfo, pos2,
 };
 
+use crate::focus;
 use crate::glass::{self, Tune};
 use crate::spring::Spring;
 use crate::theme::Theme;
 
-/// `REST` in segments.ts: the slide, then the lift, as (stiffness, damping).
+/// `REST` in segments.ts: the slide and the lift, as (stiffness, damping).
 const SLIDE: (f32, f32) = (1024.0, 58.9);
 const LIFT: (f32, f32) = (676.0, 47.8);
+/// `DRAG` in segments.ts: the same two while the pointer holds the selection.
+const SLIDE_DRAG: (f32, f32) = (2500.0, 94.0);
+const LIFT_DRAG: (f32, f32) = (576.0, 44.2);
 /// The held selection's lens. Upstream bends with `LENS`/`SEGMENT_LENS` (see ponytail above).
 // ponytail: switch thumb's tune stands in for upstream's lens options.
 const LENS: Tune = Tune::SWITCH;
@@ -40,16 +47,31 @@ impl Size {
     }
 }
 
-/// One choice: a label, and for a tab bar an icon glyph drawn above it.
-#[derive(Clone, Copy, Debug)]
+/// Paints an icon into the given rect (about 26px square) in the given colour.
+pub type IconFn<'a> = &'a dyn Fn(&egui::Painter, Rect, Color32);
+
+/// One choice: a label, and for a tab bar an optional icon painted above it.
+#[derive(Clone, Copy)]
 pub struct Tab<'a> {
-    pub label: &'a str,
-    pub icon: Option<&'a str>,
+    label: &'a str,
+    icon: Option<IconFn<'a>>,
+}
+
+impl<'a> Tab<'a> {
+    pub fn new(label: &'a str) -> Self {
+        Self { label, icon: None }
+    }
+
+    /// Paints the icon with the painter (textures, SVG, lines); the widget picks the colour.
+    pub fn icon(mut self, icon: IconFn<'a>) -> Self {
+        self.icon = Some(icon);
+        self
+    }
 }
 
 impl<'a> From<&'a str> for Tab<'a> {
     fn from(label: &'a str) -> Self {
-        Self { label, icon: None }
+        Self::new(label)
     }
 }
 
@@ -78,7 +100,9 @@ impl<'a> Segmented<'a> {
 impl egui::Widget for Segmented<'_> {
     fn ui(self, ui: &mut egui::Ui) -> Response {
         let l = Layout {
-            tab: Vec2::new(84.0, self.size.height()),
+            h: self.size.height(),
+            min_w: 56.0,
+            pad_x: 16.0,
             pad: 0.0,
             thumb: 2.0,
             grow: Vec2::new(24.0, 16.0),
@@ -110,7 +134,9 @@ impl egui::Widget for TabBar<'_> {
         let icons = self.tabs.iter().any(|t| t.icon.is_some());
         let l = if icons {
             Layout {
-                tab: Vec2::new(72.0, 52.0),
+                h: 52.0,
+                min_w: 72.0,
+                pad_x: 8.0,
                 pad: 4.0,
                 thumb: 0.0,
                 grow: Vec2::new(24.0, 16.0),
@@ -120,7 +146,9 @@ impl egui::Widget for TabBar<'_> {
             }
         } else {
             Layout {
-                tab: Vec2::new(84.0, 32.0),
+                h: 32.0,
+                min_w: 84.0,
+                pad_x: 12.0,
                 pad: 4.0,
                 thumb: 0.0,
                 grow: Vec2::new(27.0, 20.0),
@@ -135,8 +163,11 @@ impl egui::Widget for TabBar<'_> {
 
 /// The metrics of one kind of bar, from styles.css.
 struct Layout {
-    /// One tab's size; the selection is this less `2 * thumb` each way.
-    tab: Vec2,
+    /// A tab's height; the selection's is this less `2 * thumb`.
+    h: f32,
+    /// Narrowest tab. A tab is its label plus `2 * pad_x`, at least this wide.
+    min_w: f32,
+    pad_x: f32,
     /// The bar's padding (`--lg-tab-inset`).
     pad: f32,
     /// The gap between the selection and its tab (`--lg-thumb-inset`).
@@ -147,6 +178,13 @@ struct Layout {
     icons: bool,
     /// Segmented control (radio buttons) rather than a tab bar.
     radio: bool,
+}
+
+/// A press on the bar: where the pill was (`anchor`, content x) and where the pointer was (`press_x`).
+#[derive(Clone, Copy)]
+struct Drag {
+    anchor: f32,
+    press_x: f32,
 }
 
 /// Where the selection goes on a key press from `current`, as segments.ts `onKeyDown`: arrows wrap.
@@ -161,6 +199,35 @@ fn step(current: usize, len: usize, key: Key) -> Option<usize> {
     })
 }
 
+/// The pill's left edge and width when dragged to content x `p` (0..=last segment's start).
+/// Its width blends the two segments the edge sits between.
+fn pill_at(xs: &[f32], ws: &[f32], p: f32) -> (f32, f32) {
+    let last = xs.len() - 1;
+    let i = xs.partition_point(|&x| x <= p).saturating_sub(1).min(last);
+    if i == last {
+        return (p, ws[last]);
+    }
+    let t = (p - xs[i]) / (xs[i + 1] - xs[i]);
+    (p, ws[i] + (ws[i + 1] - ws[i]) * t)
+}
+
+/// The segment whose centre is nearest the pill's centre: where a released drag settles.
+fn segment_under(xs: &[f32], ws: &[f32], x: f32, w: f32) -> usize {
+    let c = x + w / 2.0;
+    (0..xs.len())
+        .min_by(|&a, &b| {
+            let da = (xs[a] + ws[a] / 2.0 - c).abs();
+            let db = (xs[b] + ws[b] / 2.0 - c).abs();
+            da.total_cmp(&db)
+        })
+        .unwrap_or(0)
+}
+
+/// Pill position for a drag: the pressed segment's start, moved by the pointer, clamped to the bar.
+fn drag_x(g: Drag, pointer: Option<f32>, last: f32) -> f32 {
+    (g.anchor + pointer.unwrap_or(g.press_x) - g.press_x).clamp(0.0, last)
+}
+
 fn pill(height: f32) -> CornerRadius {
     CornerRadius::same((height / 2.0).round() as u8)
 }
@@ -168,52 +235,107 @@ fn pill(height: f32) -> CornerRadius {
 fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Response {
     let theme = Theme::of(ui);
     let n = tabs.len();
-    let size = Vec2::new(n as f32 * l.tab.x + 2.0 * l.pad, l.tab.y + 2.0 * l.pad);
-    let (rect, mut group) = ui.allocate_exact_size(size, Sense::hover());
+    if n == 0 {
+        return ui.allocate_response(Vec2::ZERO, Sense::hover());
+    }
+    let widths: Vec<f32> = tabs
+        .iter()
+        .map(|t| {
+            let text: Arc<Galley> =
+                ui.painter()
+                    .layout_no_wrap(t.label.to_owned(), FontId::proportional(l.font), Color32::WHITE);
+            (text.size().x + 2.0 * l.pad_x).max(l.min_w)
+        })
+        .collect();
+    let mut xs = Vec::with_capacity(n);
+    let mut total = 0.0;
+    for w in &widths {
+        xs.push(total);
+        total += w;
+    }
+    let last = xs[n - 1];
+
+    let (rect, mut group) = ui.allocate_exact_size(
+        Vec2::new(total + 2.0 * l.pad, l.h + 2.0 * l.pad),
+        Sense::hover(),
+    );
     let id = group.id;
+    let origin = rect.min + Vec2::splat(l.pad);
     let tab_rect = |i: usize| {
-        Rect::from_min_size(
-            rect.min + Vec2::splat(l.pad) + Vec2::new(i as f32 * l.tab.x, 0.0),
-            l.tab,
-        )
+        Rect::from_min_size(origin + Vec2::new(xs[i], 0.0), Vec2::new(widths[i], l.h))
     };
     let responses: Vec<Response> = (0..n)
-        .map(|i| ui.interact(tab_rect(i), id.with(i), Sense::click()))
+        .map(|i| ui.interact(tab_rect(i), id.with(i), Sense::click_and_drag()))
         .collect();
 
-    // A click picks its tab; an arrow, Home or End moves from the focused one.
+    // An arrow, Home or End moves from the focused tab.
     let focused = responses.iter().position(|r| r.has_focus());
     let key = ui.input(|i| {
         [Key::ArrowLeft, Key::ArrowRight, Key::Home, Key::End]
             .into_iter()
             .find(|&k| i.key_pressed(k))
     });
-    let next = responses
-        .iter()
-        .position(|r| r.clicked())
-        .or_else(|| focused.zip(key).and_then(|(f, k)| step(f, n, k)));
+    let mut picked = focused.zip(key).and_then(|(f, k)| step(f, n, k));
+
+    // A press on any tab starts a drag from that tab; release selects the segment under the pill.
+    let drag_id = id.with("drag");
+    let held = responses.iter().any(Response::is_pointer_button_down_on);
+    let pointer_x = ui.input(|i| i.pointer.interact_pos()).map(|p| p.x);
+    let mut drag = ui.data(|d| d.get_temp::<Drag>(drag_id));
+    let press = if held && drag.is_none() {
+        responses.iter().position(Response::is_pointer_button_down_on).zip(pointer_x)
+    } else {
+        None
+    };
+    if let Some((i, px)) = press {
+        let g = Drag {
+            anchor: xs[i],
+            press_x: px,
+        };
+        ui.data_mut(|d| d.insert_temp(drag_id, g));
+        drag = Some(g);
+    }
+    if let Some(g) = drag.filter(|_| !held) {
+        ui.data_mut(|d| d.remove::<Drag>(drag_id));
+        drag = None;
+        let (x, w) = pill_at(&xs, &widths, drag_x(g, pointer_x, last));
+        picked = Some(segment_under(&xs, &widths, x, w));
+    }
+
     let mut changed = false;
-    if let Some(i) = next {
+    if let Some(i) = picked {
         changed = i != *value;
         *value = i;
         responses[i].request_focus();
     }
+    let sel = (*value).min(n - 1);
 
-    let selected = (*value).min(n.saturating_sub(1));
-    let lifted = responses.iter().any(|r| r.is_pointer_button_down_on());
-    let slide = Spring::animate(
+    let (tx, tw) = match drag {
+        Some(g) => pill_at(&xs, &widths, drag_x(g, pointer_x, last)),
+        None => (xs[sel], widths[sel]),
+    };
+    let (sk, sd) = if drag.is_some() { SLIDE_DRAG } else { SLIDE };
+    let (lk, ld) = if drag.is_some() { LIFT_DRAG } else { LIFT };
+    let px = Spring::animate(
         ui,
-        id.with("slide"),
-        selected as f32 * l.tab.x,
-        || Spring::new(selected as f32 * l.tab.x, SLIDE.0, SLIDE.1),
-        |s| s.tune(SLIDE.0, SLIDE.1),
+        id.with("x"),
+        tx,
+        || Spring::new(xs[sel], sk, sd),
+        |s| s.tune(sk, sd),
+    );
+    let pw = Spring::animate(
+        ui,
+        id.with("w"),
+        tw,
+        || Spring::new(widths[sel], sk, sd),
+        |s| s.tune(sk, sd),
     );
     let lift = Spring::animate(
         ui,
         id.with("lift"),
-        if lifted { 1.0 } else { 0.0 },
-        || Spring::new(0.0, LIFT.0, LIFT.1),
-        |s| s.tune(LIFT.0, LIFT.1),
+        if drag.is_some() { 1.0 } else { 0.0 },
+        || Spring::new(0.0, lk, ld),
+        |s| s.tune(lk, ld),
     );
 
     let painter = ui.painter();
@@ -230,8 +352,8 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
     }
 
     let thumb = Rect::from_min_size(
-        rect.min + Vec2::splat(l.pad + l.thumb) + Vec2::new(slide, 0.0),
-        l.tab - Vec2::splat(2.0 * l.thumb),
+        origin + Vec2::new(px + l.thumb, l.thumb),
+        Vec2::new(pw - 2.0 * l.thumb, l.h - 2.0 * l.thumb),
     );
     if l.radio {
         // Held, the thumb fades into the lens.
@@ -262,7 +384,7 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
         f32::from(v.a()) / 255.0,
     );
     for (i, (tab, r)) in tabs.iter().zip(&responses).enumerate() {
-        let on = i == selected;
+        let on = i == sel;
         let rect = tab_rect(i);
         let color = if l.radio {
             theme.segment_label
@@ -275,14 +397,9 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
         };
         if let Some(icon) = tab.icon {
             // The icon and label stack centred, 26px icon over a 1px gap and a 12px line.
-            let top = rect.top() + (l.tab.y - 39.0) / 2.0;
-            painter.text(
-                pos2(rect.center().x, top + 13.0),
-                Align2::CENTER_CENTER,
-                icon,
-                FontId::proportional(24.0),
-                color,
-            );
+            let top = rect.top() + (l.h - 39.0) / 2.0;
+            let icon_rect = Rect::from_center_size(pos2(rect.center().x, top + 13.0), Vec2::splat(26.0));
+            icon(painter, icon_rect, color);
             painter.text(
                 pos2(rect.center().x, top + 33.0),
                 Align2::CENTER_CENTER,
@@ -299,7 +416,7 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
                 color,
             );
         }
-        if r.has_focus() {
+        if focus::visible(ui, r) {
             painter.rect_stroke(
                 rect.shrink(1.0),
                 pill(rect.height()),
@@ -307,11 +424,7 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
                 StrokeKind::Inside,
             );
         }
-        let role = if l.radio {
-            Role::RadioButton
-        } else {
-            Role::Tab
-        };
+        let role = if l.radio { Role::RadioButton } else { Role::Tab };
         r.widget_info(|| WidgetInfo::selected(role, true, on, tab.label));
     }
 
@@ -333,5 +446,22 @@ mod tests {
         assert_eq!(step(1, 3, Key::End), Some(2));
         assert_eq!(step(1, 3, Key::Space), None);
         assert_eq!(step(0, 0, Key::ArrowRight), None);
+    }
+
+    #[test]
+    fn pill_width_blends_between_neighbours() {
+        let (xs, ws) = ([0.0, 60.0, 130.0], [60.0, 70.0, 50.0]);
+        assert_eq!(pill_at(&xs, &ws, 0.0), (0.0, 60.0));
+        assert_eq!(pill_at(&xs, &ws, 30.0), (30.0, 65.0));
+        assert_eq!(pill_at(&xs, &ws, 60.0), (60.0, 70.0));
+        assert_eq!(pill_at(&xs, &ws, 130.0), (130.0, 50.0));
+    }
+
+    #[test]
+    fn release_selects_segment_under_pill_centre() {
+        let (xs, ws) = ([0.0, 60.0, 130.0], [60.0, 70.0, 50.0]);
+        assert_eq!(segment_under(&xs, &ws, 0.0, 60.0), 0);
+        assert_eq!(segment_under(&xs, &ws, 58.0, 60.0), 1);
+        assert_eq!(segment_under(&xs, &ws, 130.0, 50.0), 2);
     }
 }
