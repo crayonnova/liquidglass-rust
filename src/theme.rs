@@ -55,8 +55,6 @@ pub struct Theme {
     pub tab_well: Color32,
     /// Icon tab bar's selected label: the fill mixed toward this colour, alpha = weight (`--lg-tab-vivid`).
     pub tab_vivid: Color32,
-    /// Hairline edge of a field (`--lg-field-outline`).
-    pub field_outline: Color32,
     /// Clear button disc (`--lg-input-clear`).
     pub input_clear: Color32,
     /// Keycap fill (`--lg-within`).
