@@ -2,20 +2,26 @@
 
 mod button;
 mod checkbox;
+mod combobox;
+mod dialog;
 mod glass_frame;
 mod input;
+mod menu;
 mod playground;
 mod progress;
 mod segments;
 mod select;
+mod sheet;
+mod sidebar;
 mod slider;
 mod spinner;
 mod stepper;
 mod switch;
+mod toolbar;
 
 use eframe::egui::{self, Color32, FontId, Rect, pos2};
 
-const PAGES: [&str; 12] = [
+const PAGES: [&str; 18] = [
     "Glass playground",
     "Glass",
     "Button",
@@ -28,6 +34,12 @@ const PAGES: [&str; 12] = [
     "Segmented & tab bar",
     "Input & search",
     "Select",
+    "Dialog & modal",
+    "Sheet",
+    "Menu & context menu",
+    "Combobox",
+    "Toolbar & scroll area",
+    "Sidebar",
 ];
 
 #[derive(Default)]
@@ -46,6 +58,12 @@ pub struct Gallery {
     segments: segments::State,
     input: input::State,
     select: select::State,
+    dialog: dialog::State,
+    sheet: sheet::State,
+    menu: menu::State,
+    combobox: combobox::State,
+    toolbar: toolbar::State,
+    sidebar: sidebar::State,
 }
 
 impl Gallery {
@@ -98,7 +116,13 @@ impl Gallery {
             8 => stepper::show(ui, &mut self.stepper),
             9 => segments::show(ui, &mut self.segments),
             10 => input::show(ui, &mut self.input),
-            _ => select::show(ui, &mut self.select),
+            11 => select::show(ui, &mut self.select),
+            12 => dialog::show(ui, &mut self.dialog),
+            13 => sheet::show(ui, &mut self.sheet),
+            14 => menu::show(ui, &mut self.menu),
+            15 => combobox::show(ui, &mut self.combobox),
+            16 => toolbar::show(ui, &mut self.toolbar),
+            _ => sidebar::show(ui, &mut self.sidebar),
         });
     }
 }

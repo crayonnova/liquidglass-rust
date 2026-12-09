@@ -61,3 +61,30 @@ herdr agent prompt lg-<task> "Read PLAN.md and AGENTS.md. Do task <#> exactly as
 herdr agent read lg-<task> --source recent-unwrapped
 ```
 Review each branch (`git diff main...port/<task>`, run tests, run the gallery and look), merge, close its pane, remove the worktree.
+
+# Phase 2: the rest of the catalogue
+
+Scope: every upstream component not in the core tier. Stub files + gallery pages are wired already (`src/widgets/mod.rs`, `src/gallery/mod.rs`); each task fills its own files only. Re-exports in `widgets/mod.rs` are added by the coordinator at merge (tell it the type names in your report).
+
+| # | Task | Files owned | Upstream sources |
+|---|---|---|---|
+| 4A | Dialog, modal | `widgets/{dialog,modal}.rs`, `gallery/dialog.rs` | `components/dialog.ts`, `components/modal.ts`, `engine/modal.ts`, `engine/scroll.ts`, `styles.css` `.lg-dialog*` `.lg-modal*` |
+| 4B | Sheet | `widgets/sheet.rs`, `gallery/sheet.rs` | `components/sheet.ts`, `engine/modal.ts`, `engine/scroll.ts`, `styles.css` `.lg-sheet*` |
+| 4C | Menu, context menu | `widgets/{menu,context_menu}.rs`, `gallery/menu.rs` | `components/menu.ts`, `components/context-menu.ts`, `components/menu-rows.ts`, `styles.css` `.lg-menu*` `.lg-context*` |
+| 4D | Combobox | `widgets/combobox.rs`, `gallery/combobox.rs` | `components/combobox.ts`, `menu-rows.ts` (`surface` only), `styles.css` `.lg-combobox*` |
+| 4E | Toolbar, scroll area | `widgets/{toolbar,scroll_area}.rs`, `gallery/toolbar.rs` | `components/toolbar.ts`, `components/scroll-area.ts`, `engine/scroll.ts`, `styles.css` `.lg-toolbar*` `.lg-scroll*` |
+| 4F | Sidebar | `widgets/sidebar.rs`, `gallery/sidebar.rs` | `components/sidebar.ts`, `styles.css` `.lg-sidebar*` |
+
+Shared engine code upstream (`engine/modal.ts` overlay/lock, `engine/scroll.ts` edge fades, `menu-rows.ts` surface) is ported inside each task's own files; duplicates are fine (`ponytail:` note), the coordinator dedups after merge.
+
+### egui rules learned in phase 1 (the user tests by eye and has rejected these)
+- **Overlays** (dialog, sheet, menus, combobox popup, sidebar tooltip): draw in an `egui::Area` with `Order::Foreground` (or `Order::Tooltip` for menus), so the page is already in the framebuffer when the glass copies it. Dim/scrim first, then `glass::paint`, then content. Close on Escape and on a click outside where upstream does.
+- **No focus ring after a mouse click**: draw rings only when `crate::focus::visible(ui, &response)`.
+- **Press feel**: pressed glass uses `press::rect(ui, &response, stretches)` (grow, elastic stretch, follow the pointer). Labels/icons on pressed glass move with it but are NOT zoomed (`Tune.zoom` stays 1.0).
+- **Animation**: open/close, height and position changes use `Spring::animate` with upstream stiffness/damping, never egui `animate_*`.
+- **Glass bends what's under it**: never paint an opaque fill under glass where upstream's glass is clear; content on glass goes after `glass::paint`.
+- egui 0.38: `Id::new` and `Ui::id` are deprecated (clippy -D warnings fails): use `Id::unique(...)` / `ui.scope_id()`.
+- API: builder struct; inline widgets `impl egui::Widget`; overlays take `&mut bool open` (like `egui::Window::open`) and a content closure, `show(ctx_or_ui, |ui| ...)`, returning `Option<InnerResponse<R>>`.
+
+### Done criteria (each)
+Same as task 2* (see above), plus: the gallery page opens every overlay from a button and shows every variant; screenshots are the coordinator's job (you can't see the window: say so).
