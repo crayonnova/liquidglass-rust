@@ -68,6 +68,7 @@ pub struct Input<'a> {
     clearable: Option<bool>,
     trailing: Option<&'a str>,
     enabled: bool,
+    width: f32,
 }
 
 impl<'a> Input<'a> {
@@ -80,6 +81,7 @@ impl<'a> Input<'a> {
             clearable: None,
             trailing: None,
             enabled: true,
+            width: 360.0,
         }
     }
 
@@ -111,6 +113,12 @@ impl<'a> Input<'a> {
         self
     }
 
+    /// Widest it gets (default 360); narrower when the space is.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width;
+        self
+    }
+
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
         self
@@ -122,7 +130,7 @@ impl egui::Widget for Input<'_> {
         let theme = Theme::of(ui);
         let (height, pad, font) = self.size.metrics(14.0);
         let font = FontId::proportional(font);
-        let width = ui.available_width().min(360.0);
+        let width = ui.available_width().min(self.width);
         let (rect, surround) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
         let field = surround.id.with("field");
         let focused = ui.memory(|m| m.has_focus(field));

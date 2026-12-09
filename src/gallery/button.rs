@@ -40,4 +40,14 @@ pub fn show(ui: &mut egui::Ui, s: &mut State) {
         ui.add(Button::new("Save").filled().loading(s.loading));
         ui.add(Button::new("Refresh").loading(s.loading));
     });
+    ui.add_space(12.0);
+    let play = |p: &egui::Painter, r: egui::Rect, c: Color32| {
+        let pts = vec![r.left_top() + egui::vec2(r.width() * 0.2, 0.0), r.right_center(), r.left_bottom() + egui::vec2(r.width() * 0.2, 0.0)];
+        p.add(egui::Shape::convex_polygon(pts, c, egui::Stroke::NONE));
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.add(Button::icon("Play", &play));
+        ui.add(Button::icon("Play", &play).filled());
+        ui.add(Button::icon("Play", &play).size(Size::Small));
+    });
 }

@@ -1,7 +1,8 @@
 //! Button (`.lg-button`). Port of liquidglass-web `src/components/simple.ts` (`button`)
 //! with the sizes, variants and states of `styles.css` `.lg-button`.
 //!
-//! ponytail: no icon slot (`data-icon`), no width morph while loading, no drop shadow
+//! [`Button::icon`]: icon-only circle (`data-icon`), the icon a paint callback like `Tab::icon`.
+//! ponytail: no icon + label together, no width morph while loading, no drop shadow
 //! or inner rim light, and disabled dims the label and solid fills but not the glass.
 
 use eframe::egui::{
@@ -13,6 +14,7 @@ use crate::glass::{self, Tune};
 use crate::press;
 use crate::theme::Theme;
 use crate::widgets::glass_frame::with_alpha;
+use crate::widgets::segments::IconFn;
 use crate::widgets::spinner::{self, Size as SpinnerSize};
 
 /// `data-size`: sm 28pt, md 32pt, lg 40pt (default: none set = lg).
@@ -38,8 +40,9 @@ impl Size {
 /// Gap between the loading spinner and the label (`.lg-button` `gap`).
 const GAP: f32 = 8.0;
 
-pub struct Button {
+pub struct Button<'a> {
     text: egui::WidgetText,
+    icon: Option<IconFn<'a>>,
     size: Size,
     tint: Option<Color32>,
     filled: bool,
@@ -47,15 +50,25 @@ pub struct Button {
     loading: bool,
 }
 
-impl Button {
+impl<'a> Button<'a> {
     pub fn new(text: impl Into<egui::WidgetText>) -> Self {
         Self {
             text: text.into(),
+            icon: None,
             size: Size::default(),
             tint: None,
             filled: false,
             destructive: false,
             loading: false,
+        }
+    }
+
+    /// Icon-only: a circle as tall as the size, `icon` painted at half that, in the label's
+    /// colour. `name` is for screen readers.
+    pub fn icon(name: &str, icon: IconFn<'a>) -> Self {
+        Self {
+            icon: Some(icon),
+            ..Self::new(name)
         }
     }
 
@@ -89,7 +102,7 @@ impl Button {
     }
 }
 
-impl egui::Widget for Button {
+impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = Theme::of(ui);
         let (height, pad, font) = self.size.metrics();
@@ -106,7 +119,11 @@ impl egui::Widget for Button {
         } else {
             0.0
         };
-        let width = galley.size().x + 2.0 * pad + spin;
+        let width = if self.icon.is_some() {
+            height
+        } else {
+            galley.size().x + 2.0 * pad + spin
+        };
         let sense = if enabled && !self.loading {
             Sense::click()
         } else {
@@ -192,7 +209,12 @@ impl egui::Widget for Button {
             let rect = egui::Rect::from_center_size(at.to_pos2(), vec2(side, side) * scale);
             spinner::paint(painter, rect, label, ui.input(|i| i.time));
         }
-        painter.add(text);
+        if let Some(icon) = self.icon {
+            let side = height * 0.5 * scale;
+            icon(painter, egui::Rect::from_center_size(drawn.center(), vec2(side, side)), label);
+        } else {
+            painter.add(text);
+        }
         response
     }
 }
