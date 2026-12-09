@@ -59,6 +59,8 @@ pub struct Theme {
     pub input_clear: Color32,
     /// Keycap fill (`--lg-within`).
     pub within: Color32,
+    /// Modal card's glass (`--lg-surface`).
+    pub surface: Color32,
 }
 
 impl Theme {
@@ -98,6 +100,7 @@ impl Theme {
         tab_vivid: rgba(0, 0, 0, 0.08),
         input_clear: rgba(0, 0, 0, 0.5),
         within: rgba(0, 0, 0, 0.06),
+        surface: rgba(250, 250, 252, 0.86),
     };
 
     pub const DARK: Self = Self {
@@ -136,6 +139,7 @@ impl Theme {
         tab_vivid: rgba(255, 255, 255, 0.18),
         input_clear: rgba(255, 255, 255, 0.55),
         within: rgba(255, 255, 255, 0.09),
+        surface: rgba(28, 28, 31, 0.86),
     };
 
     /// Light or dark, following egui's visuals.
