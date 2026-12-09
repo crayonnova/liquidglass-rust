@@ -24,14 +24,14 @@ const LIFT: (f32, f32) = (676.0, 47.8);
 const SLIDE_DRAG: (f32, f32) = (2500.0, 94.0);
 const LIFT_DRAG: (f32, f32) = (576.0, 44.2);
 /// The held tab bar selection's lens, segments.ts `LENS`: what's 11px in is
-/// drawn out to the rim, pulled 7px at the edge, split into colours, a little magnified.
+/// drawn out to the rim, pulled 7px at the edge, split into colours. No magnification.
 const TAB_LENS: Tune = Tune {
     depth: 1.0,
     max_depth: 11.0,
     bend: 7.0 / 11.0,
     dispersion: 3.0,
     blur: 0.5,
-    zoom: 1.12,
+    zoom: 1.0,
     saturate: 1.5,
     gain: 1.0,
     rim: 0.7,
@@ -41,7 +41,6 @@ const SEGMENT_LENS: Tune = Tune {
     max_depth: 8.0,
     bend: 0.5,
     dispersion: 0.1,
-    zoom: 1.08,
     ..TAB_LENS
 };
 
