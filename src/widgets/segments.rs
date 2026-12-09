@@ -1,19 +1,18 @@
 //! Segmented control and tab bar (`.lg-segmented`, `.lg-tab-bar`). Port of liquidglass-web
 //! `src/components/segments.ts` and its `styles.css` rules.
 //!
-//! ponytail: no lens bending the labels (upstream's lens engine). A held selection lifts into a
-//! plain glass lens drawn over unbent labels. Segments fit their label (upstream: equal slots) so
+//! Held, the selection lifts into a clear glass lens painted after the labels, so it bends them.
+//! No focus ring (tester: none on segments). ponytail: segments fit their label (upstream: equal slots) so
 //! the selection's width has something to morph between. No 6px drag threshold: the pill follows
 //! the pointer from the press, and release selects the segment under it.
 
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Galley, Key, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, Vec2, WidgetInfo, pos2,
+    self, Align2, Color32, CornerRadius, FontId, Galley, Key, Rect, Response, Role, Sense,
+    Vec2, WidgetInfo, pos2,
 };
 
-use crate::focus;
 use crate::glass::{self, Tune};
 use crate::spring::Spring;
 use crate::theme::Theme;
@@ -24,9 +23,27 @@ const LIFT: (f32, f32) = (676.0, 47.8);
 /// `DRAG` in segments.ts: the same two while the pointer holds the selection.
 const SLIDE_DRAG: (f32, f32) = (2500.0, 94.0);
 const LIFT_DRAG: (f32, f32) = (576.0, 44.2);
-/// The held selection's lens. Upstream bends with `LENS`/`SEGMENT_LENS` (see ponytail above).
-// ponytail: switch thumb's tune stands in for upstream's lens options.
-const LENS: Tune = Tune::SWITCH;
+/// The held tab bar selection's lens, segments.ts `LENS`: what's 11px in is
+/// drawn out to the rim, pulled 7px at the edge, split into colours, a little magnified.
+const TAB_LENS: Tune = Tune {
+    depth: 1.0,
+    max_depth: 11.0,
+    bend: 7.0 / 11.0,
+    dispersion: 3.0,
+    blur: 0.5,
+    zoom: 1.12,
+    saturate: 1.5,
+    gain: 1.0,
+    rim: 0.7,
+};
+/// A segmented control's lens, `SEGMENT_LENS`: a narrower band, little split.
+const SEGMENT_LENS: Tune = Tune {
+    max_depth: 8.0,
+    bend: 0.5,
+    dispersion: 0.1,
+    zoom: 1.08,
+    ..TAB_LENS
+};
 
 /// `--lg-control-size` on a segmented control (styles.css).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -355,26 +372,14 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
         origin + Vec2::new(px + l.thumb, l.thumb),
         Vec2::new(pw - 2.0 * l.thumb, l.h - 2.0 * l.thumb),
     );
-    if l.radio {
-        // Held, the thumb fades into the lens.
-        painter.rect_filled(
-            thumb,
-            pill(thumb.height()),
-            theme.segment_thumb.gamma_multiply(1.0 - lift),
-        );
+    // Held, the selection's fill fades out: the lens is clear glass.
+    let fills: &[Color32] = if l.radio {
+        &[theme.segment_thumb]
     } else {
-        for c in [theme.tab_well, theme.tab_selection] {
-            painter.rect_filled(thumb, pill(thumb.height()), c);
-        }
-    }
-    if lift > 0.01 {
-        glass::paint(
-            painter,
-            thumb.expand2(l.grow * lift / 2.0),
-            f32::INFINITY,
-            LENS,
-            Color32::TRANSPARENT,
-        );
+        &[theme.tab_well, theme.tab_selection]
+    };
+    for c in fills {
+        painter.rect_filled(thumb, pill(thumb.height()), c.gamma_multiply(1.0 - lift));
     }
 
     // The selected icon's label: the fill mixed toward `tab_vivid` by its alpha.
@@ -390,7 +395,7 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
             theme.segment_label
         } else if on && l.icons {
             accent
-        } else if on || r.hovered() || l.icons {
+        } else if on || l.icons {
             theme.foreground
         } else {
             theme.muted
@@ -416,16 +421,20 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
                 color,
             );
         }
-        if focus::visible(ui, r) {
-            painter.rect_stroke(
-                rect.shrink(1.0),
-                pill(rect.height()),
-                Stroke::new(2.0, theme.ring),
-                StrokeKind::Inside,
-            );
-        }
         let role = if l.radio { Role::RadioButton } else { Role::Tab };
         r.widget_info(|| WidgetInfo::selected(role, true, on, tab.label));
+    }
+
+    // The lens goes on last, so it bends the labels and icons under it. Its rim light lifts with it.
+    if lift > 0.01 {
+        let lens = if l.radio { SEGMENT_LENS } else { TAB_LENS };
+        glass::paint(
+            painter,
+            thumb.expand2(l.grow * lift / 2.0),
+            f32::INFINITY,
+            Tune { rim: lens.rim * lift, ..lens },
+            Color32::TRANSPARENT,
+        );
     }
 
     if changed {
