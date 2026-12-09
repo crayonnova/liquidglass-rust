@@ -48,6 +48,8 @@ pub fn show(ui: &mut egui::Ui, s: &mut State) {
         for (side, name) in [(Side::Start, "Start"), (Side::End, "End")] {
             ui.selectable_value(&mut s.side, side, name);
         }
+        ui.separator();
+        ui.toggle_value(&mut s.open, "Open");
     });
     ui.add_space(8.0);
 

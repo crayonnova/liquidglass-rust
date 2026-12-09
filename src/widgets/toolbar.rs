@@ -165,7 +165,7 @@ pub struct Toolbar;
 
 impl Toolbar {
     pub fn show<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> InnerResponse<R> {
-        ui.horizontal_centered(|ui| {
+        ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             add(ui)
         })

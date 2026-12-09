@@ -47,6 +47,7 @@ pub fn show(ui: &mut Ui, s: &mut State) {
         ui.add(Menu::new("Start-aligned", &mut s.menu_start, &entries).align(Align::Start));
     });
     ui.label(label(s.menu));
+    ui.label(format!("Start-aligned {}", label(s.menu_start)));
     ui.add_space(12.0);
 
     ui.label("Right-click the card:");

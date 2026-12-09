@@ -62,7 +62,7 @@ herdr agent read lg-<task> --source recent-unwrapped
 ```
 Review each branch (`git diff main...port/<task>`, run tests, run the gallery and look), merge, close its pane, remove the worktree.
 
-# Phase 2: the rest of the catalogue
+# Phase 2: the rest of the catalogue — **done** (merged, checked by screenshot)
 
 Scope: every upstream component not in the core tier. Stub files + gallery pages are wired already (`src/widgets/mod.rs`, `src/gallery/mod.rs`); each task fills its own files only. Re-exports in `widgets/mod.rs` are added by the coordinator at merge (tell it the type names in your report).
 

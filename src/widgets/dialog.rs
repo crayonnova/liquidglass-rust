@@ -78,7 +78,8 @@ pub(crate) fn overlay<R>(
         ui.interact(screen, id.with("scrim"), Sense::click());
         ui.painter().rect_filled(screen, 0.0, Color32::from_black_alpha((255.0 * SCRIM * t.clamp(0.0, 1.0)) as u8));
 
-        if *open && dismissible {
+        // `travel > 0`: shown last frame, so the click that opened it is not an outside click.
+        if *open && dismissible && travel > 0.0 {
             let escape = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
             let outside = ui.input(|i| i.pointer.primary_clicked() && i.pointer.latest_pos().is_some_and(|p| !rect.contains(p)));
             if escape || outside {

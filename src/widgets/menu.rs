@@ -390,7 +390,9 @@ impl egui::Widget for Menu<'_> {
         let screen = ui.ctx().content_rect();
         let h = height(self.entries);
 
-        if response.clicked() {
+        // While open, Enter/Space pick a row: the focused trigger must not take them as a click.
+        let row_key = st.open && ui.input(|i| i.key_pressed(Key::Enter) || i.key_pressed(Key::Space));
+        if response.clicked() && !row_key {
             st.open = !st.open;
             if st.open {
                 st.up = turns(screen.bottom() - rest.top(), rest.bottom() - screen.top(), h);
@@ -398,6 +400,8 @@ impl egui::Widget for Menu<'_> {
             }
         }
         let left = if self.align == Align::End { rest.right() - CARD_W } else { rest.left() };
+        // Kept on screen: a trigger near an edge would push the card past it.
+        let left = left.clamp(screen.left() + 8.0, (screen.right() - 8.0 - CARD_W).max(screen.left() + 8.0));
         let top = if st.up { rest.bottom() - h } else { rest.top() };
         let full = Rect::from_min_size(pos2(left, top), vec2(CARD_W, h));
         // A press outside both the trigger and the card closes it.

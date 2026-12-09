@@ -62,7 +62,7 @@ impl<'a> Modal<'a> {
             let scrolled = ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                 ScrollArea::vertical().max_height(room).auto_shrink([false, true]).show(ui, add_contents)
             });
-            let need = scrolled.inner.inner_rect.height() + TOP + PAD;
+            let need = scrolled.inner.content_size.y.min(room) + TOP + PAD;
 
             // The bar lies over what scrolls under it, so it's drawn last.
             let bar = Rect::from_min_size(card.min, vec2(card.width(), BAR));
