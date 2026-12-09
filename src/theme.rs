@@ -46,6 +46,11 @@ pub struct Theme {
     pub placeholder: Color32,
     /// Rim light strength on generic glass (`--lg-rim-shine`).
     pub rim_shine: f32,
+    /// Tab bar selection under its label, light and dark (`--lg-tab-selection`, `--lg-tab-well`).
+    pub tab_selection: Color32,
+    pub tab_well: Color32,
+    /// Icon tab bar's selected label: the fill mixed toward this colour, alpha = weight (`--lg-tab-vivid`).
+    pub tab_vivid: Color32,
 }
 
 impl Theme {
@@ -78,6 +83,9 @@ impl Theme {
         field_shine: 0.5,
         placeholder: rgba(0, 0, 0, 0.5),
         rim_shine: 0.3,
+        tab_selection: rgba(0, 0, 0, 0.1),
+        tab_well: Color32::TRANSPARENT,
+        tab_vivid: rgba(0, 0, 0, 0.08),
     };
 
     pub const DARK: Self = Self {
@@ -109,6 +117,9 @@ impl Theme {
         field_shine: 0.27,
         placeholder: rgba(255, 255, 255, 0.66),
         rim_shine: 0.13,
+        tab_selection: Color32::TRANSPARENT,
+        tab_well: rgba(0, 0, 0, 0.25),
+        tab_vivid: rgba(255, 255, 255, 0.18),
     };
 
     /// Light or dark, following egui's visuals.
