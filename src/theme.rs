@@ -48,6 +48,8 @@ pub struct Theme {
     pub rim_shine: f32,
     /// Hairline outside a field or checkbox (`--lg-field-outline`).
     pub field_outline: Color32,
+    /// Pressed stepper button (`--lg-highlight`).
+    pub highlight: Color32,
 }
 
 impl Theme {
@@ -81,6 +83,7 @@ impl Theme {
         placeholder: rgba(0, 0, 0, 0.5),
         rim_shine: 0.3,
         field_outline: rgba(0, 0, 0, 0.06),
+        highlight: rgba(60, 60, 67, 0.09),
     };
 
     pub const DARK: Self = Self {
@@ -113,6 +116,7 @@ impl Theme {
         placeholder: rgba(255, 255, 255, 0.66),
         rim_shine: 0.13,
         field_outline: rgba(0, 0, 0, 0.2),
+        highlight: rgba(235, 235, 245, 0.13),
     };
 
     /// Light or dark, following egui's visuals.
