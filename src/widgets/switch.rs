@@ -5,7 +5,7 @@
 //! `createSpring` constants. Lifted, the thumb is a glass lens over the track.
 //!
 //! ponytail: no first-lift rehearsal (`rehearse`/`liftAhead`), no vertical-drag cancel,
-//! and the lens bends the full-size track rather than upstream's smaller inset track.
+//! and the lens bends the track rather than upstream's slightly smaller inset copy of it.
 
 use eframe::egui::{self, Color32, Rect, Response, Role, Sense, Shadow, Stroke, StrokeKind, Ui, Vec2, Widget, WidgetInfo, pos2, vec2};
 
@@ -120,7 +120,8 @@ impl Widget for Switch<'_> {
         let fade = |c: Color32| c.gamma_multiply(alpha);
 
         // Track: off colour, with the on colour fading over it.
-        let track = Rect::from_min_max(rect.min + vec2(12.0, 6.0), rect.max - vec2(12.0, 6.0));
+        // The track fills the switch: upstream insets it 6x12 from `.lg-switch-bed`, which is the switch grown by 6x12.
+        let track = rect;
         let round = track.height() / 2.0;
         painter.rect_filled(track, round, fade(theme.track));
         if colour > 0.0 {
@@ -153,7 +154,7 @@ impl Widget for Switch<'_> {
             StrokeKind::Inside,
         );
 
-        if response.has_focus() {
+        if crate::focus::visible(ui, &response) {
             painter.rect_stroke(
                 rect.expand(3.0),
                 HEIGHT / 2.0 + 3.0,

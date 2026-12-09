@@ -51,7 +51,7 @@ impl egui::Widget for Slider<'_> {
         if let Some(p) = ui.input(|i| i.pointer.interact_pos()).filter(|_| enabled && response.is_pointer_button_down_on()) {
             *value = at(fraction(p.x, rect));
         }
-        if enabled && response.has_focus() {
+        if enabled && crate::focus::visible(ui, &response) {
             let step = (hi - lo) / 100.0;
             ui.input(|i| {
                 if i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowUp) {
@@ -112,7 +112,7 @@ impl egui::Widget for Slider<'_> {
         if enabled {
             glass::paint(&painter, thumb, f32::INFINITY, Tune::SLIDER, Color32::TRANSPARENT);
         }
-        if response.has_focus() {
+        if crate::focus::visible(ui, &response) {
             // Focus ring: 2px, 3px outside the thumb, scaled with it.
             painter.rect_stroke(
                 thumb.expand(3.0 * scale),

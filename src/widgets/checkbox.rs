@@ -128,7 +128,7 @@ impl Widget for Checkbox<'_> {
 
         let on = *checked || indeterminate;
         let rect = pressed_rect(boxed, &response);
-        paint_box(ui, rect, CHECKBOX_ROUND, on, enabled, response.has_focus());
+        paint_box(ui, rect, CHECKBOX_ROUND, on, enabled, crate::focus::visible(ui, &response));
         let alpha = if enabled { 1.0 } else { DISABLED_ALPHA };
         let mark = Stroke::new(2.2, Color32::WHITE.gamma_multiply(alpha));
         let at = |x: f32, y: f32| rect.min + vec2(x, y) * (rect.width() / BOX);
@@ -166,7 +166,7 @@ impl Widget for Radio {
         response.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, checked, text.as_str()));
 
         let rect = pressed_rect(boxed, &response);
-        paint_box(ui, rect, BOX / 2.0, checked, enabled, response.has_focus());
+        paint_box(ui, rect, BOX / 2.0, checked, enabled, crate::focus::visible(ui, &response));
         if checked {
             let alpha = if enabled { 1.0 } else { DISABLED_ALPHA };
             ui.painter().circle_filled(rect.center(), 3.5, Color32::WHITE.gamma_multiply(alpha));

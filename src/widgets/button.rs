@@ -164,7 +164,7 @@ impl egui::Widget for Button {
                 StrokeKind::Inside,
             );
         }
-        if response.has_focus() {
+        if crate::focus::visible(ui, &response) {
             // outline 2pt, offset 2pt
             painter.rect_stroke(
                 response.rect.expand(4.0),

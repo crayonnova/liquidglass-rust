@@ -4,6 +4,7 @@
 //! Call [`install`] once from the eframe app constructor (glow renderer), then
 //! use the widgets. Glass bends whatever was painted under it earlier in the frame.
 
+pub mod focus;
 pub mod glass;
 pub mod press;
 pub mod spring;

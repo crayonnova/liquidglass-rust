@@ -52,7 +52,7 @@ impl egui::Widget for Select<'_> {
             .fold(0.0, f32::max);
         let sense = if self.enabled { Sense::click() } else { Sense::hover() };
         let (rect, mut response) = ui.allocate_exact_size(Vec2::new(pad + widest + 36.0, height), sense);
-        let focused = response.has_focus();
+        let focused = crate::focus::visible(ui, &response);
         let selected = *self.selected;
 
         glass::paint(ui.painter(), rect, f32::INFINITY, field_tune(theme), theme.field_glass);
