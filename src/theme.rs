@@ -61,6 +61,8 @@ pub struct Theme {
     pub within: Color32,
     /// Modal card's glass (`--lg-surface`).
     pub surface: Color32,
+    /// Sidebar panel glass (`--lg-sidebar-glass`).
+    pub sidebar_glass: Color32,
 }
 
 impl Theme {
@@ -101,6 +103,7 @@ impl Theme {
         input_clear: rgba(0, 0, 0, 0.5),
         within: rgba(0, 0, 0, 0.06),
         surface: rgba(250, 250, 252, 0.86),
+        sidebar_glass: rgba(227, 226, 225, 0.6),
     };
 
     pub const DARK: Self = Self {
@@ -140,6 +143,7 @@ impl Theme {
         input_clear: rgba(255, 255, 255, 0.55),
         within: rgba(255, 255, 255, 0.09),
         surface: rgba(28, 28, 31, 0.86),
+        sidebar_glass: rgba(19, 19, 19, 0.62),
     };
 
     /// Light or dark, following egui's visuals.
