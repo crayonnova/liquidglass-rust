@@ -14,6 +14,7 @@ use eframe::egui::{
 };
 
 use crate::glass::{self, Tune};
+use crate::press;
 use crate::spring::Spring;
 use crate::theme::Theme;
 
@@ -23,25 +24,11 @@ const LIFT: (f32, f32) = (676.0, 47.8);
 /// `DRAG` in segments.ts: the same two while the pointer holds the selection.
 const SLIDE_DRAG: (f32, f32) = (2500.0, 94.0);
 const LIFT_DRAG: (f32, f32) = (576.0, 44.2);
-/// The held tab bar selection's lens, segments.ts `LENS`: what's 11px in is
-/// drawn out to the rim, pulled 7px at the edge, split into colours. No magnification.
-const TAB_LENS: Tune = Tune {
-    depth: 1.0,
-    max_depth: 11.0,
-    bend: 7.0 / 11.0,
-    dispersion: 3.0,
-    blur: 0.5,
+/// The held selection's lens, tab bar and segmented alike: the slider thumb's
+/// bend (tester's pick over upstream's `LENS`/`SEGMENT_LENS`), without its zoom.
+const LENS: Tune = Tune {
     zoom: 1.0,
-    saturate: 1.5,
-    gain: 1.0,
-    rim: 0.7,
-};
-/// A segmented control's lens, `SEGMENT_LENS`: a narrower band, little split.
-const SEGMENT_LENS: Tune = Tune {
-    max_depth: 8.0,
-    bend: 0.5,
-    dispersion: 0.1,
-    ..TAB_LENS
+    ..Tune::SLIDER
 };
 
 /// `--lg-control-size` on a segmented control (styles.css).
@@ -424,16 +411,21 @@ fn bar(ui: &mut egui::Ui, value: &mut usize, tabs: &[Tab], l: Layout) -> Respons
         r.widget_info(|| WidgetInfo::selected(role, true, on, tab.label));
     }
 
-    // The lens goes on last, so it bends the labels and icons under it. Its rim light lifts with it.
+    // The lens goes on last, so it bends the labels and icons under it. Its rim
+    // light lifts with it. Held, it stretches and pulls toward the pointer as
+    // pressed glass does (press.rs), springing back on release.
+    let pressed = responses
+        .iter()
+        .map(|r| {
+            let d = press::rect(ui, r, true);
+            (d.size() / r.rect.size(), d.center() - r.rect.center())
+        })
+        .max_by(|a, b| (a.0 - Vec2::splat(1.0)).length().total_cmp(&(b.0 - Vec2::splat(1.0)).length()));
+    let (stretch, pull) = pressed.unwrap_or((Vec2::splat(1.0), Vec2::ZERO));
     if lift > 0.01 {
-        let lens = if l.radio { SEGMENT_LENS } else { TAB_LENS };
-        glass::paint(
-            painter,
-            thumb.expand2(l.grow * lift / 2.0),
-            f32::INFINITY,
-            Tune { rim: lens.rim * lift, ..lens },
-            Color32::TRANSPARENT,
-        );
+        let base = thumb.expand2(l.grow * lift / 2.0);
+        let lens = Rect::from_center_size(base.center() + pull, base.size() * stretch);
+        glass::paint(painter, lens, f32::INFINITY, Tune { rim: LENS.rim * lift, ..LENS }, Color32::TRANSPARENT);
     }
 
     if changed {
